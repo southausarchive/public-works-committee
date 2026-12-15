@@ -162,8 +162,8 @@ def build_index(
 
     if doc_ids_filter:
         documents = [d for d in documents if d.get("id") in doc_ids_filter]
-    if limit > 0:
-        documents = documents[:limit]
+
+    print(f"Loaded {len(documents)} catalog entries (limit={limit}).")
 
     cache: Dict[str, List[str]] = load_json(cache_path, {})
     doc_ids: List[str] = []
@@ -215,6 +215,8 @@ def build_index(
                 doc_ids.append(doc_id)
                 for token in tokens:
                     terms.setdefault(token, []).append(idx)
+                if limit > 0 and len(doc_ids) >= limit:
+                    break
 
     save_json(cache_path, cache)
     save_json(
