@@ -195,7 +195,12 @@ def build_index(
             if tokens is not None:
                 cache_hits += 1
             else:
-                url = doc.get("release_url") or doc.get("url")
+                url = (
+                    doc.get("release_url")
+                    or doc.get("download_url")
+                    or doc.get("direct_api_url")
+                    or doc.get("url")
+                )
                 if not url:
                     skipped_no_url += 1
                     continue

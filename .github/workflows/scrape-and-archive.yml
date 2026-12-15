@@ -77,6 +77,13 @@ jobs:
         with:
           path: './public'
 
+      - name: Upload catalog.json for downstream indexing
+        uses: actions/upload-artifact@v4
+        with:
+          name: catalog-json
+          path: public/data/catalog.json
+          retention-days: 1
+
       - name: Save Manifest Cache
         uses: actions/cache/save@v4
         if: always()
@@ -198,6 +205,76 @@ jobs:
           echo "### 📦 Document Archiving Complete" >> $GITHUB_STEP_SUMMARY
           echo "- **Workflow:** ${{ github.workflow }}" >> $GITHUB_STEP_SUMMARY
           echo "- **Run ID:** ${{ github.run_id }}" >> $GITHUB_STEP_SUMMARY
+
+  index-content:
+    name: Build Document Content Index
+    needs: scrape-and-build
+    runs-on: ubuntu-latest
+    if: success()
+    permissions:
+      contents: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install extraction dependencies
+        run: |
+          pip install --no-cache-dir pypdf python-docx
+
+      - name: Download catalog.json from scrape-and-build
+        uses: actions/download-artifact@v4
+        with:
+          name: catalog-json
+          path: public/data
+
+      - name: Restore Content Cache
+        if: ${{ !(github.event.inputs.force_full_recapture == 'true' || github.event.inputs.force_full_recapture == true) }}
+        uses: actions/cache@v4
+        with:
+          path: data/content-cache.json
+          key: content-cache-${{ github.run_id }}
+          restore-keys: |
+            content-cache-
+
+      - name: Build Content Search Index
+        run: |
+          LIMIT_ARG="${{ github.event.inputs.limit || '0' }}"
+          FORCE_ARG=""
+          if [ "${{ github.event.inputs.force_full_recapture }}" = "true" ]; then
+            FORCE_ARG="--force"
+          fi
+          python index_content.py \
+            --catalog public/data/catalog.json \
+            --cache data/content-cache.json \
+            --output public/data/content-index.json \
+            --limit "$LIMIT_ARG" \
+            $FORCE_ARG
+
+      - name: Save Content Cache
+        uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: data/content-cache.json
+          key: content-cache-${{ github.run_id }}
+
+      - name: Commit updated content index
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          if [ -f public/data/content-index.json ]; then
+            git add public/data/content-index.json
+            if ! git diff --cached --quiet; then
+              git commit -m "chore: update document content search index [skip ci]"
+              git push
+            else
+              echo "No changes to content-index.json"
+            fi
+          fi
           echo "- **Timestamp:** $(date -u)" >> $GITHUB_STEP_SUMMARY
           if [ -f CHANGELOG.md ]; then
             echo "#### Recent Archive Log:" >> $GITHUB_STEP_SUMMARY
