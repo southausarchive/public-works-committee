@@ -1,6 +1,7 @@
 # Dynamically generated catalog and manifest data
 CATALOG.md
 data/manifest.json
+data/content-cache.json
 public/data/catalog.json
 
 # Dynamically generated SEO pages, sitemap, resolvers, and robots.txt
