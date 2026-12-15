@@ -49,6 +49,15 @@ jobs:
           restore-keys: |
             content-cache-
 
+      - name: Fetch catalog.json from GitHub Pages if missing
+        run: |
+          if [ ! -f public/data/catalog.json ]; then
+            mkdir -p public/data
+            PAGES_URL="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/data/catalog.json"
+            echo "Fetching $PAGES_URL..."
+            curl -fsSL "$PAGES_URL" -o public/data/catalog.json
+          fi
+
       - name: Build Content Search Index
         run: |
           LIMIT_ARG="${{ github.event.inputs.limit || '0' }}"
