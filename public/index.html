@@ -981,6 +981,7 @@
         </div>
         <div class="header-actions">
           <a href="https://committees.parliament.sa.gov.au/committee/451/Public%20Works%20Committee/56/56th%20Parliament%2005%2F05%2F2026%20-%20Current/56" target="_blank" rel="noopener" class="btn">🏛️ Official Portal ↗</a>
+          <button id="btnOpenDisclaimer" type="button" class="btn">ℹ️ Disclaimer</button>
           <a href="https://github.com/southausarchive/public-works-committee" target="_blank" rel="noopener" class="btn">GitHub Repository ↗</a>
         </div>
       </div>
@@ -1117,12 +1118,45 @@
       </div>
     </div>
 
+    <!-- Disclaimer Modal -->
+    <div id="disclaimerModal" style="display:none;position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,0.55);backdrop-filter:blur(2px);align-items:center;justify-content:center;padding:16px;">
+      <div style="background:var(--bg-card,#ffffff);color:var(--text-primary,#1e293b);max-width:560px;width:100%;border-radius:12px;padding:24px;box-shadow:0 20px 25px -5px rgba(0,0,0,0.2);border:1px solid var(--border-color,#e2e8f0);">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+          <h2 style="margin:0;font-size:1.15rem;">About &amp; Disclaimer</h2>
+          <button id="btnCloseDisclaimer" type="button" aria-label="Close disclaimer" style="background:none;border:none;font-size:1.25rem;cursor:pointer;color:inherit;padding:4px 8px;">✕</button>
+        </div>
+        <div style="font-size:0.92rem;line-height:1.55;display:flex;flex-direction:column;gap:10px;">
+          <p style="margin:0;"><strong>Purpose:</strong> This site is an independent, searchable public index and archive for documents published by the Parliament of South Australia Public Works Committee, designed to make submissions, reports, and evidence easier to browse and search.</p>
+          <p style="margin:0;"><strong>Document Sourcing:</strong> Documents are automatically indexed daily from the official Parliament of South Australia Committees API (<a href="https://committees.parliament.sa.gov.au/committee/451/Public%20Works%20Committee/56/56th%20Parliament%2005%2F05%2F2026%20-%20Current/56" target="_blank" rel="noopener">committees.parliament.sa.gov.au</a>) and archived with SHA-256 integrity verification.</p>
+          <p style="margin:0;"><strong>Unofficial Site:</strong> While all archived documents are an unmodified, true reflection of the official contents published at the time of capture, this site is <strong>unofficial</strong> and is not affiliated with, endorsed by, or maintained by the Parliament of South Australia.</p>
+        </div>
+      </div>
+    </div>
+
     <footer>
-      <p><a href="archive-index.html">Permanent Document Archive Index</a> &bull; Automated Indexing with GitHub Actions &bull; Source: <a href="https://committees.parliament.sa.gov.au/committee/451/Public%20Works%20Committee/56/56th%20Parliament%2005%2F05%2F2026%20-%20Current/56" target="_blank" rel="noopener">Parliament of South Australia Public Works Committee</a></p>
+      <p><a href="archive-index.html">Permanent Document Archive Index</a> &bull; <a href="#" id="footerDisclaimerLink">Disclaimer</a> &bull; Automated Indexing with GitHub Actions &bull; Source: <a href="https://committees.parliament.sa.gov.au/committee/451/Public%20Works%20Committee/56/56th%20Parliament%2005%2F05%2F2026%20-%20Current/56" target="_blank" rel="noopener">Parliament of South Australia Public Works Committee</a></p>
     </footer>
   </div>
 
   <script>
+    const disclaimerModal = document.getElementById('disclaimerModal');
+    function openDisclaimerModal(e) {
+      if (e) e.preventDefault();
+      if (disclaimerModal) disclaimerModal.style.display = 'flex';
+    }
+    function closeDisclaimerModal() {
+      if (disclaimerModal) disclaimerModal.style.display = 'none';
+    }
+    document.getElementById('btnOpenDisclaimer')?.addEventListener('click', openDisclaimerModal);
+    document.getElementById('footerDisclaimerLink')?.addEventListener('click', openDisclaimerModal);
+    document.getElementById('btnCloseDisclaimer')?.addEventListener('click', closeDisclaimerModal);
+    disclaimerModal?.addEventListener('click', (e) => {
+      if (e.target === disclaimerModal) closeDisclaimerModal();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && disclaimerModal?.style.display === 'flex') closeDisclaimerModal();
+    });
+
     let catalog = { documents: [], tree: {} };
     const COMMITTEE_ID = 451;
     const API_BASE = "https://committees-api.parliament.sa.gov.au/api";
