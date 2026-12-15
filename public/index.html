@@ -999,11 +999,6 @@
       </div>
       
       <div class="action-group">
-        <label class="btn btn-secondary" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;" title="Lazy-load full-text index to search inside document contents">
-          <input type="checkbox" id="contentSearchToggle" style="cursor:pointer;">
-          <span>Search contents</span>
-          <span id="contentSearchStatus" style="font-size:0.75rem;opacity:0.8;"></span>
-        </label>
         <button id="btnToggleAdvSearch" class="btn btn-secondary">🔍 Advanced</button>
         <button id="btnTable" class="btn active">📋 Table View</button>
         <button id="btnTree" class="btn">🌳 Tree View</button>
@@ -1040,6 +1035,14 @@
         <div class="adv-field">
           <label class="adv-label" for="advDateTo">Modified Before</label>
           <input type="date" id="advDateTo" class="adv-input">
+        </div>
+        <div class="adv-field">
+          <label class="adv-label" for="contentSearchToggle">Document Contents</label>
+          <label style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;padding:8px 0;font-size:0.9rem;" title="Lazy-load full-text index to search inside document contents">
+            <input type="checkbox" id="contentSearchToggle" style="cursor:pointer;">
+            <span>Search inside document contents</span>
+            <span id="contentSearchStatus" style="font-size:0.75rem;opacity:0.8;"></span>
+          </label>
         </div>
       </div>
       <div class="adv-actions">
@@ -1204,6 +1207,9 @@
         }
         
         populateAdvancedFilterOptions();
+
+        // Restore sticky advanced options from localStorage
+        loadStickyAdvOptions();
 
         // Apply URL ?folder=... parameter if present (e.g., from Document Info breadcrumbs)
         const urlParams = new URLSearchParams(window.location.search);
@@ -1460,9 +1466,56 @@
       searchWorker.postMessage({ type: 'load', url: indexUrl });
     }
 
+    function saveStickyAdvOptions() {
+      try {
+        localStorage.setItem('pwc_adv_options', JSON.stringify({
+          advFilters,
+          contentSearchEnabled
+        }));
+      } catch (e) {}
+    }
+
+    function loadStickyAdvOptions() {
+      try {
+        const raw = localStorage.getItem('pwc_adv_options');
+        if (!raw) return;
+        const saved = JSON.parse(raw);
+        if (saved.advFilters) {
+          advFilters = { ...advFilters, ...saved.advFilters };
+          syncAdvInputs();
+        }
+        if (saved.contentSearchEnabled) {
+          contentSearchEnabled = true;
+          const toggle = document.getElementById('contentSearchToggle');
+          if (toggle) toggle.checked = true;
+          initSearchWorker();
+        }
+        updateAdvIndicator();
+      } catch (e) {}
+    }
+
+    function updateAdvIndicator() {
+      const btn = document.getElementById('btnToggleAdvSearch');
+      if (!btn) return;
+      const hasActive = Boolean(
+        advFilters.name ||
+        advFilters.folder ||
+        advFilters.ext ||
+        (advFilters.minSizeKb !== null && advFilters.minSizeKb > 0) ||
+        advFilters.dateFrom ||
+        advFilters.dateTo ||
+        contentSearchEnabled
+      );
+      btn.innerHTML = hasActive
+        ? '🔍 Advanced <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#10b981;margin-left:4px;" title="Advanced options active"></span>'
+        : '🔍 Advanced';
+    }
+
     document.getElementById('contentSearchToggle')?.addEventListener('change', (e) => {
       contentSearchEnabled = e.target.checked;
       contentMatchSet = null;
+      saveStickyAdvOptions();
+      updateAdvIndicator();
       if (contentSearchEnabled) {
         initSearchWorker();
         const q = document.getElementById('searchInput').value.trim();
@@ -1502,7 +1555,9 @@
         }
 
         // Advanced filter: Name
-        if (advFilters.name) {
+        saveStickyAdvOptions();
+      updateAdvIndicator();
+      if (advFilters.name) {
           const nameLower = doc._nameLower || (doc.name || '').toLowerCase();
           if (!nameLower.includes(advFilters.name.toLowerCase())) return false;
         }
@@ -1731,6 +1786,8 @@
         }});
       }
 
+      saveStickyAdvOptions();
+      updateAdvIndicator();
       if (advFilters.name) {
         pills.push({ label: `Name: "${advFilters.name}"`, clear: () => { advFilters.name = ''; syncAdvInputs(); renderTable(); }});
       }
