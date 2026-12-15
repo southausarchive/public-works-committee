@@ -1350,74 +1350,79 @@
       renderTable();
     };
 
-    let contentIndex = null;
+    let searchWorker = null;
     let contentSearchEnabled = false;
-    let contentIndexLoading = false;
+    let contentIndexReady = false;
+    let contentMatchSet = null;
+    let contentSearchTimer = null;
 
-    async function ensureContentIndexLoaded() {
-      if (contentIndex || contentIndexLoading) return;
+    function initSearchWorker() {
+      if (searchWorker) return;
       const statusEl = document.getElementById('contentSearchStatus');
-      contentIndexLoading = true;
       if (statusEl) statusEl.textContent = '(loading...)';
-      try {
-        const resp = await fetch('data/content-index.json');
-        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-        contentIndex = await resp.json();
-        if (statusEl) statusEl.textContent = `(${contentIndex.doc_count || 0} indexed)`;
-      } catch (err) {
-        if (statusEl) statusEl.textContent = '(unavailable)';
-        console.warn('Content index not available:', err);
-      } finally {
-        contentIndexLoading = false;
-      }
-    }
-
-    function getContentMatchingDocIds(query) {
-      if (!contentIndex || !contentIndex.terms || !contentIndex.doc_ids) return null;
-      const tokens = query.toLowerCase().match(/[a-z0-9]{2,}/g) || [];
-      if (tokens.length === 0) return null;
-
-      let matchedIndices = null;
-      for (const qt of tokens) {
-        const termMatches = new Set();
-        for (const [term, indices] of Object.entries(contentIndex.terms)) {
-          if (term.startsWith(qt)) {
-            for (const idx of indices) termMatches.add(idx);
+      searchWorker = new Worker('search-worker.js');
+      searchWorker.onmessage = (e) => {
+        const msg = e.data || {};
+        if (msg.type === 'loaded') {
+          contentIndexReady = true;
+          if (statusEl) statusEl.textContent = `(${msg.docCount} indexed)`;
+          const q = document.getElementById('searchInput').value.trim();
+          if (q && contentSearchEnabled) {
+            searchWorker.postMessage({ type: 'search', query: q });
+          }
+        } else if (msg.type === 'error') {
+          if (statusEl) statusEl.textContent = '(unavailable)';
+          console.warn('Content index not available:', msg.message);
+        } else if (msg.type === 'results') {
+          const currentQ = document.getElementById('searchInput').value.trim();
+          if (msg.query === currentQ && contentSearchEnabled) {
+            contentMatchSet = new Set(msg.docIds);
+            renderTable();
+            renderTree();
           }
         }
-        if (matchedIndices === null) {
-          matchedIndices = termMatches;
-        } else {
-          matchedIndices = new Set([...matchedIndices].filter(x => termMatches.has(x)));
-        }
-      }
-      const ids = new Set();
-      for (const idx of matchedIndices || []) {
-        if (contentIndex.doc_ids[idx]) ids.add(contentIndex.doc_ids[idx]);
-      }
-      return ids;
+      };
+      searchWorker.postMessage({ type: 'load' });
     }
 
-    document.getElementById('contentSearchToggle')?.addEventListener('change', async (e) => {
+    document.getElementById('contentSearchToggle')?.addEventListener('change', (e) => {
       contentSearchEnabled = e.target.checked;
-      if (contentSearchEnabled && !contentIndex) {
-        await ensureContentIndexLoaded();
+      contentMatchSet = null;
+      if (contentSearchEnabled) {
+        initSearchWorker();
+        const q = document.getElementById('searchInput').value.trim();
+        if (q && contentIndexReady && searchWorker) {
+          searchWorker.postMessage({ type: 'search', query: q });
+        }
+      } else {
+        renderTable();
+        renderTree();
       }
-      renderTable();
-      renderTree();
+    });
+
+    document.getElementById('searchInput')?.addEventListener('input', () => {
+      if (!contentSearchEnabled || !contentIndexReady || !searchWorker) return;
+      clearTimeout(contentSearchTimer);
+      const q = document.getElementById('searchInput').value.trim();
+      if (!q) {
+        contentMatchSet = null;
+        return;
+      }
+      contentSearchTimer = setTimeout(() => {
+        searchWorker.postMessage({ type: 'search', query: q });
+      }, 150);
     });
 
     /* Filtering & Sorting Documents */
     function getFilteredAndSortedDocuments() {
       const q = document.getElementById('searchInput').value.trim().toLowerCase();
-      const contentMatches = (q && contentSearchEnabled) ? getContentMatchingDocIds(q) : null;
       
       let list = (catalog.documents || []).filter(doc => {
-        // High-speed search using pre-indexed _searchKey + optional content index
+        // High-speed search using pre-indexed _searchKey + optional Web Worker content index
         if (q) {
           const key = doc._searchKey || `${doc.name || ''} ${doc.folder_path || ''} ${doc.extension || ''} ${doc.id || ''}`.toLowerCase();
           const inMetadata = key.includes(q);
-          const inContent = contentMatches ? contentMatches.has(doc.id) : false;
+          const inContent = (contentSearchEnabled && contentMatchSet) ? contentMatchSet.has(doc.id) : false;
           if (!inMetadata && !inContent) return false;
         }
 
