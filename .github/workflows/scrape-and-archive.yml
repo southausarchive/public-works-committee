@@ -69,13 +69,12 @@ jobs:
         run: |
           python generate_seo.py
 
-      - name: Setup Pages
-        uses: actions/configure-pages@v5
-
-      - name: Upload artifact for GitHub Pages
-        uses: actions/upload-pages-artifact@v3
+      - name: Upload public site for downstream deployment
+        uses: actions/upload-artifact@v4
         with:
-          path: './public'
+          name: public-site
+          path: ./public
+          retention-days: 1
 
       - name: Upload catalog.json for downstream indexing
         uses: actions/upload-artifact@v4
@@ -127,7 +126,7 @@ jobs:
 
   deploy-pages:
     name: Deploy to GitHub Pages
-    needs: scrape-and-build
+    needs: [scrape-and-build, index-content]
     runs-on: ubuntu-latest
     permissions:
       pages: write
@@ -136,6 +135,26 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - name: Download public site artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: public-site
+          path: ./public
+
+      - name: Download fresh content-index.json
+        uses: actions/download-artifact@v4
+        with:
+          name: content-index-json
+          path: ./public/data
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload artifact for GitHub Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: './public'
+
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
@@ -261,6 +280,13 @@ jobs:
         with:
           path: data/content-cache.json
           key: content-cache-${{ github.run_id }}
+
+      - name: Upload content-index.json for Pages deployment
+        uses: actions/upload-artifact@v4
+        with:
+          name: content-index-json
+          path: public/data/content-index.json
+          retention-days: 1
 
       - name: Commit updated content index
         run: |
