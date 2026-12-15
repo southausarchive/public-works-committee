@@ -172,6 +172,8 @@ def build_index(
     processed = 0
     cache_hits = 0
     errors = 0
+    skipped_ext = 0
+    skipped_no_url = 0
 
     with tempfile.TemporaryDirectory() as tmpdir:
         for doc in documents:
@@ -184,6 +186,7 @@ def build_index(
                 ext = f".{ext}"
 
             if ext not in {".pdf", ".docx"} and ext not in TEXT_EXTENSIONS:
+                skipped_ext += 1
                 continue
 
             sha = doc.get("sha256") or doc_id
@@ -194,6 +197,7 @@ def build_index(
             else:
                 url = doc.get("release_url") or doc.get("url")
                 if not url:
+                    skipped_no_url += 1
                     continue
                 tmp_file = os.path.join(tmpdir, f"{doc_id}{ext}")
                 try:
@@ -231,7 +235,8 @@ def build_index(
 
     print(
         f"Indexed {len(doc_ids)} documents ({len(terms)} unique terms). "
-        f"Downloaded/parsed: {processed}, Cache hits: {cache_hits}, Errors: {errors}."
+        f"Downloaded/parsed: {processed}, Cache hits: {cache_hits}, "
+        f"Skipped (ext: {skipped_ext}, no_url: {skipped_no_url}), Errors: {errors}."
     )
     return 0
 
